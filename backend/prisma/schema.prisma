@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  password_hash String?
+  google_id     String?        @unique
+  role          String         // e.g. "SUPER_ADMIN", "ADMIN", "EMPLOYEE"
+  employee_id   Int?           @unique
+  employee      Employee?      @relation(fields: [employee_id], references: [id])
+  created_at    DateTime       @default(now())
+
+  // Feature 3: Notifications
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Role {
+  id          Int            @id @default(autoincrement())
+  name        String
+  description String?
+  employees   Employee[]
+  templates   KpiTemplate[]
+
+  @@map("roles")
+}
+
+model Level {
+  id         Int        @id @default(autoincrement())
+  name       String
+  multiplier Decimal
+  employees  Employee[]
+
+  @@map("levels")
+}
+
+model Employee {
+  id            Int          @id @default(autoincrement())
+  name          String
+  email         String
+  role_id       Int?
+  role          Role?        @relation(fields: [role_id], references: [id])
+  level_id      Int?
+  level         Level?       @relation(fields: [level_id], references: [id])
+  
+  // New features for Org Structure
+  department    String?      // e.g. "Technical", "Sales", "Presales", "Admin", "HR"
+  supervisor_id Int?
+  supervisor    Employee?    @relation("EmployeeSupervisor", fields: [supervisor_id], references: [id])
+  subordinates  Employee[]   @relation("EmployeeSupervisor")
+  
+  user          User?
+  
+  join_date     DateTime
+  status        String
+  kpi_records   KpiRecord[]
+  kpi_summary   KpiSummary[]
+
+  // Feature 1: Goals
+  goals             Goal[]
+
+  // Feature 2: 360 Feedback
+  feedback_given    Feedback[] @relation("FeedbackGiven")
+  feedback_received Feedback[] @relation("FeedbackReceived")
+
+  @@map("employees")
+}
+
+model KpiTemplate {
+  id           Int     @id @default(autoincrement())
+  role_id      Int?
+  role         Role?   @relation(fields: [role_id], references: [id])
+  kpi_name     String
+  target_value Decimal
+  weight       Decimal
+
+  @@map("kpi_templates")
+}
+
+model KpiRecord {
+  id                   Int       @id @default(autoincrement())
+  employee_id          Int?
+  employee             Employee? @relation(fields: [employee_id], references: [id])
+  period               String
+  kpi_name             String
+  actual               Decimal
+  target               Decimal
+  calculated_component Decimal
+  
+  // Checker/Maker Workflow
+  status               String    @default("DRAFT") // DRAFT, PENDING_SUPERVISOR, PENDING_MANAGEMENT, APPROVED, REJECTED
+  document_url         String?   // URL or path to uploaded evidence
+
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  @@map("kpi_records")
+}
+
+model KpiSummary {
+  id          Int       @id @default(autoincrement())
+  employee_id Int?
+  employee    Employee? @relation(fields: [employee_id], references: [id])
+  period      String
+  total_score Decimal
+  final_score Decimal
+  category    String
+  created_at  DateTime  @default(now())
+
+  @@map("kpi_summary")
+}
+
+// ==========================================
+// FEATURE 1: Goal Management (OKRs)
+// ==========================================
+model Goal {
+  id          Int          @id @default(autoincrement())
+  employee_id Int
+  employee    Employee     @relation(fields: [employee_id], references: [id])
+  title       String
+  description String?
+  period      String
+  status      String       @default("DRAFT") // DRAFT, ACTIVE, COMPLETED, CANCELLED
+  key_results KeyResult[]
+  created_at  DateTime     @default(now())
+
+  @@map("goals")
+}
+
+model KeyResult {
+  id            Int      @id @default(autoincrement())
+  goal_id       Int
+  goal          Goal     @relation(fields: [goal_id], references: [id])
+  description   String
+  target_value  Decimal
+  current_value Decimal  @default(0)
+  weight        Decimal  @default(1.0)
+
+  @@map("key_results")
+}
+
+// ==========================================
+// FEATURE 2: 360-Degree Feedback
+// ==========================================
+model Feedback {
+  id            Int      @id @default(autoincrement())
+  reviewer_id   Int
+  reviewer      Employee @relation("FeedbackGiven", fields: [reviewer_id], references: [id])
+  reviewee_id   Int
+  reviewee      Employee @relation("FeedbackReceived", fields: [reviewee_id], references: [id])
+  period        String
+  feedback_text String?
+  rating        Int?     // e.g., 1-5 scale
+  status        String   @default("PENDING") // PENDING, SUBMITTED
+  created_at    DateTime @default(now())
+
+  @@map("feedbacks")
+}
+
+// ==========================================
+// FEATURE 3: Notifications
+// ==========================================
+model Notification {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  user       User     @relation(fields: [user_id], references: [id])
+  title      String
+  message    String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  @@map("notifications")
+}
